@@ -1,3 +1,12 @@
+# **Conta capital e financeira (América Latina)**
+# Script consulta o SDMX 3.0 do FMI (BOP, BPM6) por país (ARG;BRA;CHL;COL;MEX), 2016-2025,
+# em US$ milhões; positivo = entrada líquida de recursos (sinal invertido em relação ao
+# registro BPM6 de ativos); reservas internacionais ficam de fora; derivativos não
+# reportados contam como zero.
+# **Ajuste**: recorte reproduzido no loader `fmi_bop()` (cache `conta_capital.csv`), com
+# os agregados Conta Financeira e Conta Capital e Financeira. Colômbia não reporta conta
+# capital desde 2000 (apenas o observado). Tabela "Conta capital e financeira".
+
 # -*- coding: utf-8 -*-
 """Trabalho Int Programação.ipynb
 

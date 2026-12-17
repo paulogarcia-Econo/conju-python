@@ -11,4 +11,4 @@ Loaders em `conju/grupos/g4_politica_monetaria.py`; cache em `cache/g4_politica_
 
 **Dados validados**: IPCA nov/2026 — mensal 0,36 / acumulada 12m 4,82 (%); crédito total out/2026 = 7.466.155 R$ mi.
 
-Mapeamento do notebook original (crédito): 20539 total; PJ 20540/20543/20594; PF 20541/20570/20606/20607/20610.
+Mapeamento do notebook original (crédito): 20539 total; PJ 20540/20543/20594; PF 20541/20570/20606/20607/20610. A versão atualizada do notebook (re-salva pelo Colab na raiz) acrescentou gráficos de crescimento no ano/12 meses e participação PF×PJ; a cópia antiga foi substituída, mantendo o cabeçalho de documentação.

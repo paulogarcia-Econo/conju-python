@@ -35,6 +35,8 @@ Convenções:
 """
 from __future__ import annotations
 
+import io
+import re
 import time
 from pathlib import Path
 
@@ -57,18 +59,22 @@ class ErroFonte(RuntimeError):
 
 
 def _obter_com_retries(url: str, params: dict | None = None,
-                       aceitavel=None) -> requests.Response:
+                       aceitavel=None, headers: dict | None = None) -> requests.Response:
     """GET com tentativas repetidas (a API do BCB oscila entre 503 e timeout).
 
     ``aceitavel(resposta)`` devolve True quando a resposta deve ser usada
     (status 200 por padrão); permite tratar códigos determinísticos — ex.:
     o 406 do SGS para janelas de mais de 10 anos em séries diárias — sem
-    queimar as tentativas.
+    queimar as tentativas. ``headers`` acrescenta cabeçalhos (ex.: o
+    ``Accept`` de CSV que o SDMX 3.0 do FMI exige).
     """
     ultimo: Exception | None = None
+    cabecalhos = dict(CABECALHOS)
+    if headers:
+        cabecalhos.update(headers)
     for tentativa in range(TENTATIVAS):
         try:
-            resposta = requests.get(url, params=params, timeout=60, headers=CABECALHOS)
+            resposta = requests.get(url, params=params, timeout=60, headers=cabecalhos)
             ok = resposta.status_code == 200 if aceitavel is None else aceitavel(resposta)
             if ok:
                 return resposta
@@ -331,6 +337,177 @@ def dbnomics(
                 data = pd.to_datetime(momento)
             linhas.append((data, rotulo, valor))
     return _para_base(linhas, "periodo", "indicador")
+
+
+# --------------------------------------------------------------------------- #
+# Tesouro Transparente (STN / CKAN)
+# --------------------------------------------------------------------------- #
+# API CKAN do pacote "resultado-do-tesouro-nacional" (RTN): devolve a lista
+# de recursos do dataset, entre eles a série histórica mensal em XLSX.
+URL_CKAN_RTN = (
+    "https://www.tesourotransparente.gov.br/ckan/api/3/action/"
+    "package_show?id=resultado-do-tesouro-nacional"
+)
+
+# Linhas da aba mensal "1.1" do RTN que alimentam as tabelas do Grupo 3:
+# regex (âncorada no início da "Discriminação") → rótulo curto da tabela.
+RTN_PADROES = {
+    r"1\. RECEITA TOTAL": "Receita total",
+    r"1\.1[-\s]*Receita Administrada": "Receita do Tesouro (RFB)",
+    r"1\.3[-\s]*Arrecada[çc][ãa]o L[íi]quida": "Receita da Previdência Social",
+    r"1\.4[-\s]*Receitas N[ãa]o Administradas": "Receitas não administradas pela RFB",
+    r"2\. TRANSF\.? POR REPARTI[çc][ãa]O": "Transferências por repartição (total)",
+    r"2\.1 FPM / FPE / IPI-EE": "FPM / FPE / IPI-EE",
+    r"2\.2 Fundos Constitucionais": "Fundos constitucionais (N/NE/CO)",
+    r"2\.3 Transfer[êe]ncia de Contribui[çc][ãa]o do Sal[áa]rio": "Salário-educação",
+    r"2\.4 Transfer[êe]ncias de Explora[çc][ãa]o": "Exploração de recursos naturais",
+    r"2\.5 Transfer[êe]ncia da CIDE": "CIDE-combustíveis",
+    r"2\.6 Demais Transfer[êe]ncias": "Demais transferências",
+    r"3\. RECEITA L[ÍI]QUIDA": "Receita líquida",
+    r"4\. DESPESA TOTAL": "Despesa total",
+    r"4\.1 Benef[íi]cios Previdenci[áa]rios": "Benefícios previdenciários",
+    r"4\.2 Pessoal e Encargos": "Pessoal e encargos sociais",
+    r"4\.3 Outras Despesas Obrigat[óo]rias": "Outras despesas obrigatórias",
+    r"4\.4 Despesas do Poder Executivo": "Despesas com programação financeira",
+    r"5\. RESULTADO PRIM[ÁA]RIO GOVERNO CENTRAL[-\s]*ACIMA DA LINHA":
+        "Resultado primário (acima da linha)",
+}
+
+
+def tesouro_rtn(inicio: str = "01/01/2000") -> pd.DataFrame:
+    """TABELA BASE (longa) da aba mensal ``1.1`` do RTN da STN, em R$ mi.
+
+    O Resultado do Tesouro Nacional é publicado como XLSX no Tesouro
+    Transparente; a URL muda a cada republicação, por isso a planilha é
+    descoberta pela API CKAN (``package_show``) e não referenciada
+    diretamente. A aba ``1.1`` (valores correntes) traz receitas,
+    transferências por repartição, despesas e o resultado primário do
+    Governo Central ``acima da linha'' — contrapartida mensal do critério
+    ``abaixo da linha`` do BCB (SGS 4640).
+
+    Convenção STN: valor positivo = superávit (a inversa da do BCB).
+    """
+    resposta = _obter_com_retries(URL_CKAN_RTN, aceitavel=_eh_json)
+    recursos = [
+        r for r in resposta.json().get("result", {}).get("resources", [])
+        if str(r.get("format", "")).upper() in {"XLSX", "XLS"}
+        and "Série Histórica" in str(r.get("name", ""))
+    ]
+    if not recursos:
+        raise ErroFonte("Nenhum XLSX do RTN na API do Tesouro Transparente.")
+
+    planilha = _obter_com_retries(recursos[0]["url"])
+    excel = pd.ExcelFile(io.BytesIO(planilha.content))
+    if "1.1" not in excel.sheet_names:
+        raise ErroFonte(
+            f"Aba '1.1' (RTN mensal) não encontrada; abas: {excel.sheet_names}"
+        )
+    bruto = pd.read_excel(excel, sheet_name="1.1", header=None)
+
+    # Cabeçalho: a primeira linha com 12+ colunas de data são os meses.
+    linha_datas = None
+    for indice in range(len(bruto)):
+        datas = pd.to_datetime(bruto.iloc[indice, 1:], errors="coerce")
+        if datas.notna().sum() >= 12:
+            linha_datas = indice
+            break
+    if linha_datas is None:
+        raise ErroFonte("Linha de meses não encontrada na aba '1.1' do RTN.")
+    datas = pd.to_datetime(bruto.iloc[linha_datas, 1:], errors="coerce")
+
+    registros = []
+    for indice in range(linha_datas + 1, len(bruto)):
+        rotulo = re.sub(r"\s+", " ", str(bruto.iat[indice, 0])).strip()
+        for padrao, nome in RTN_PADROES.items():
+            if re.match(padrao, rotulo, flags=re.IGNORECASE):
+                valores = pd.to_numeric(bruto.iloc[indice, 1:], errors="coerce")
+                for data, valor in zip(datas, valores):
+                    if pd.notna(data) and pd.notna(valor):
+                        registros.append((data, nome, float(valor)))
+                break
+    if not registros:
+        raise ErroFonte("Nenhuma linha do RTN casou com os padrões conhecidos.")
+
+    base = _para_base(registros, "periodo", "indicador")
+    base = base[base["periodo"] >= pd.to_datetime(inicio, dayfirst=True)]
+    return base.sort_values(["indicador", "periodo"]).reset_index(drop=True)
+
+
+# --------------------------------------------------------------------------- #
+# FMI (SDMX 3.0, BOP)
+# --------------------------------------------------------------------------- #
+FMI_BOP_BASE = "https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.STA/BOP/+/"
+FMI_BOP_PAISES = {
+    "ARG": "Argentina", "BRA": "Brasil", "CHL": "Chile",
+    "COL": "Colômbia", "MEX": "México",
+}
+# item: (lançamento contábil, códigos possíveis no FMI, em ordem de preferência)
+FMI_BOP_ITENS = {
+    "Conta Capital": ("NETCD_T", ["KA", "KA_T", "KAB"]),
+    "Investimento Direto": ("NNAFANIL_T", ["D_F", "D_F_T", "DI_F"]),
+    "Investimento em Carteira": ("NNAFANIL_T", ["P_F", "P_F_T", "PI_F"]),
+    "Derivativos": ("NNAFANIL_T", ["F_F7", "F_F7_T", "F7_F", "FD_F"]),
+    "Outros Investimentos": ("NNAFANIL_T", ["O_F", "O_F_T", "OI_F"]),
+}
+FMI_BOP_FINANCEIRA = (
+    "Investimento Direto", "Investimento em Carteira",
+    "Derivativos", "Outros Investimentos",
+)
+
+
+def fmi_bop(paises: dict[str, str] | None = None, inicio: int = 2016,
+            fim: int = 2035) -> pd.DataFrame:
+    """TABELA BASE (longa) da conta capital e financeira do FMI (BOP, BPM6).
+
+    Valores anuais em US$ milhões, por item da conta financeira (direto,
+    em carteira, derivativos e outros) mais a conta capital e os
+    agregados Conta Financeira e Conta Capital e Financeira. Positivo =
+    entrada líquida de recursos (sinal invertido em relação ao registro
+    BPM6 de ativos). Reservas internacionais ficam de fora; derivativos
+    não reportados contam como zero, como no material original do grupo.
+    """
+    paises = FMI_BOP_PAISES if paises is None else paises
+    registros = []
+    for iso, nome in paises.items():
+        resposta = _obter_com_retries(
+            f"{FMI_BOP_BASE}{iso}.NETCD_T+NNAFANIL_T.*.USD.A",
+            headers={"Accept": "application/vnd.sdmx.data+csv;version=2.0.0"},
+        )
+        bruto = pd.read_csv(io.StringIO(resposta.text), low_memory=False)
+        bruto["ano"] = pd.to_numeric(bruto["TIME_PERIOD"], errors="coerce")
+        # O CSV vem com valores em US$ (unidades) e SCALE=6 constante
+        # (decimais de exibição, não potência de 10); converte para US$ mi.
+        bruto["valor"] = pd.to_numeric(bruto["OBS_VALUE"], errors="coerce") / 1e6
+        linhas = {}
+        for item, (lancamento, codigos) in FMI_BOP_ITENS.items():
+            sel = bruto[bruto["BOP_ACCOUNTING_ENTRY"] == lancamento]
+            codigo = next((c for c in codigos if c in set(sel["INDICATOR"])), None)
+            if codigo is None:
+                if item not in ("Derivativos", "Conta Capital"):
+                    raise ErroFonte(f"{nome}: item '{item}' ausente no BOP do FMI.")
+                continue  # não reportado: fica vazio no período observado
+            linhas[item] = sel[sel["INDICATOR"] == codigo].groupby("ano")["valor"].first()
+        tabela = pd.DataFrame(linhas).sort_index()
+        tabela = tabela[(tabela.index >= inicio) & (tabela.index <= fim)]
+        if tabela.empty:
+            raise ErroFonte(f"{nome}: BOP do FMI sem dados entre {inicio} e {fim}.")
+        if "Derivativos" in tabela.columns:  # não reportado contam como zero
+            tabela["Derivativos"] = tabela["Derivativos"].fillna(0.0) + 0.0
+        else:
+            tabela["Derivativos"] = 0.0
+        if "Conta Capital" not in tabela.columns:
+            tabela["Conta Capital"] = pd.NA  # ex.: COL não reporta desde 2000
+        tabela[list(FMI_BOP_FINANCEIRA)] = -tabela[list(FMI_BOP_FINANCEIRA)]
+        tabela["Conta Financeira"] = tabela[list(FMI_BOP_FINANCEIRA)].sum(
+            axis=1, min_count=len(FMI_BOP_FINANCEIRA))
+        tabela["Conta Capital e Financeira"] = tabela[
+            ["Conta Capital", "Conta Financeira"]].sum(axis=1, min_count=2)
+        for item, valores in tabela.items():
+            for ano, valor in valores.dropna().items():
+                registros.append(
+                    (pd.Timestamp(year=int(ano), month=1, day=1), f"{nome} - {item}", float(valor)))
+    base = _para_base(registros, "periodo", "indicador")
+    return base.sort_values(["indicador", "periodo"]).reset_index(drop=True)
 
 
 # --------------------------------------------------------------------------- #

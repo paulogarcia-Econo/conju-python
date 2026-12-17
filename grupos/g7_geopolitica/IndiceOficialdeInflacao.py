@@ -1,3 +1,9 @@
+# **Tarefa (A., parte AL) — Índices oficiais de inflação (América Latina)**
+# Script cruza o CPI do Banco Mundial (FP.CPI.TOTL.ZG, ARG;BRA;CHL;COL;MEX) com FMI
+# DataMapper (PCPIPCH) e CEPAL; o loader usa a fonte oficial do Banco Mundial, 2015+.
+# **Ajuste**: incorporado como tabela "Inflação na América Latina, CPI (% a.a.)"
+# (cache `inflacao_latam.csv`); FMI/CEPAL ficam como checagem documentada, não como série.
+
 # -*- coding: utf-8 -*-
 """Untitled8.ipynb
 

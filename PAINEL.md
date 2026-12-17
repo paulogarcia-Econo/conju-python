@@ -21,7 +21,7 @@ Ao abrir o painel (`streamlit run app.py`) você vê:
 | Observações | Legenda em letras miúdas sob cada tabela (fonte, natureza, ajustes) | `tabela.observacoes` em `app.py:149` |
 | Aba Relatório | Envia todas as tabelas como contexto para um modelo de linguagem gerar um texto de conjuntura | `app.py:173-203` |
 
-No total são 22 tabelas finais, alimentadas por 37 arquivos CSV no cache
+No total são 26 tabelas finais, alimentadas por 41 arquivos CSV no cache
 (pasta `cache/`, uma subpasta por grupo).
 
 ## 2. Como rodar

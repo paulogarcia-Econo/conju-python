@@ -1,5 +1,10 @@
 pandas>=2.0
-numpy<=1.24
+# numpy 1.24 evita o erro de CPU antiga ("não suporta x86") relatado por
+# alunos no Windows; 3.13 não tem wheels 1.x, então usa 2.1+ lá.
+numpy<=1.24; python_version < "3.12"
+numpy<2; python_version >= "3.12" and python_version < "3.13"
+numpy>=2.1; python_version >= "3.13"
+openpyxl>=3.1
 streamlit>=1.30
 plotly>=5.18
 streamlit-aggrid>=1.0.5

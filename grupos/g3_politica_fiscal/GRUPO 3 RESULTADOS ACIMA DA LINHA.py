@@ -1,3 +1,9 @@
+# **Tarefa (R.) — Resultado acima da linha**
+# Fonte certa: XLSX do Resultado do Tesouro Nacional (STN), aba mensal 1.1, descoberto
+# via CKAN do Tesouro Transparente; 12 rubricas da receita à despesa do Governo Central.
+# **Ajuste**: o loader reproduz o recorte em `tesouro_rtn()` (cache `resultadoacima.csv`);
+# convenção STN mantida (positivo = superávit). Tabela "Resultado fiscal acima da linha".
+
 import io
 import os
 import re

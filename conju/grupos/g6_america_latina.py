@@ -17,12 +17,20 @@ Tarefas (feedback por aluno/tabela):
   ``startPeriod=2014-01`` sem data final, sempre atualizado.
 - O notebook de desemprego internacional (SL.UEM.TOTL.ZS, mesmos 5
   países) também é tabela do grupo.
+- **Conta capital e financeira**: o script ``trabalho_int_programação.py``
+  consultava o SDMX 3.0 do FMI (BOP, BPM6) por país e montava o gráfico
+  de composição. O loader reproduz o mesmo recorte (5 países, 2016+,
+  US$ milhões, positivo = entrada líquida, sem reservas) em
+  ``fmi_bop``, incluindo os agregados Conta Financeira e Conta Capital
+  e Financeira. Colômbia não reporta conta capital desde 2000 e
+  derivativos ausentes contam como zero — apenas o observado.
 """
 from __future__ import annotations
 
 import pandas as pd
 
-from ..dados import banco_mundial, bis_politica_monetaria, dbnomics, ler_cache, salvar_cache
+from ..dados import (FMI_BOP_PAISES, banco_mundial, bis_politica_monetaria, dbnomics,
+                     fmi_bop, ler_cache, salvar_cache)
 from . import Tabela, finalizar
 
 PASTA = "g6_america_latina"
@@ -41,6 +49,15 @@ DBNOMICS_DIMENSOES = {
     "TRANSFORMATION": ["GY"],
     "TABLE_IDENTIFIER": ["T0102"],
 }
+FMI_BOP_ORDEM = [
+    f"{pais} - {item}"
+    for item in (
+        "Conta Capital", "Conta Financeira", "Investimento Direto",
+        "Investimento em Carteira", "Derivativos", "Outros Investimentos",
+        "Conta Capital e Financeira",
+    )
+    for pais in FMI_BOP_PAISES.values()
+]
 
 
 def baixar():
@@ -59,6 +76,7 @@ def baixar():
     _baixar("transacoes_correntes", lambda: banco_mundial("BN.CAB.XOKA.GD.ZS", PAISES_AL))
     _baixar("desemprego", lambda: banco_mundial("SL.UEM.TOTL.ZS", PAISES_AL))
     _baixar("taxas_politica", lambda: bis_politica_monetaria(BIS_PAISES))
+    _baixar("conta_capital", fmi_bop)
     return baixadas, erros
 
 
@@ -92,4 +110,26 @@ def tabelas(data_ref: pd.Timestamp | None = None) -> list[Tabela]:
             base=ler_cache(PASTA, "taxas_politica"),
             natureza="estoque", frequencia="M", grafico="linha",
         ),
+        Tabela(
+            titulo="Conta capital e financeira (FMI, US$ mi, fluxo anual)",
+            df=_tabela_bop(data_ref),
+            base=ler_cache(PASTA, "conta_capital"),
+            natureza="fluxo", frequencia="A",
+            observacoes=[
+                "BOP/BPM6 do FMI (SDMX); positivo = entrada líquida de "
+                "recursos, sinal invertido em relação ao registro de ativos.",
+                "Reservas internacionais ficam de fora; derivativos não "
+                "reportados contam como zero, como no material original.",
+                "Colômbia não reporta conta capital desde 2000: o agregado "
+                "'Conta Capital e Financeira' fica vazio para ela (apenas o "
+                "observado).",
+            ],
+        ),
     ]
+
+
+def _tabela_bop(data_ref: pd.Timestamp | None = None) -> pd.DataFrame:
+    base = ler_cache(PASTA, "conta_capital")
+    df = finalizar(base, "fluxo", "A", data_ref)
+    df = df.set_index("indicador").reindex(FMI_BOP_ORDEM).reset_index()
+    return df.dropna(how="all", subset=df.columns[1:])

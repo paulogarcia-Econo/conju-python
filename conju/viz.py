@@ -68,6 +68,16 @@ def grafico_pizza(base: pd.DataFrame, titulo: str, ultima_data=None) -> go.Figur
     if ultima_data is not None:
         df = df[df["periodo"] <= pd.Timestamp(ultima_data)]
     df = df.sort_values("periodo").groupby("indicador", as_index=False).last()
+    # Evita duplicar totais e subtotais no gráfico de crédito: quando as
+    # quatro categorias existem, elas já somam o total (Crédito total,
+    # PF - Total e PJ - Total sobrepõem; rural e imobiliário estão dentro
+    # de PF - Recursos direcionados).
+    categorias_credito = {
+        "PF - Recursos livres", "PF - Recursos direcionados",
+        "PJ - Recursos livres", "PJ - Recursos direcionados",
+    }
+    if categorias_credito.issubset(set(df["indicador"])):
+        df = df[df["indicador"].isin(categorias_credito)]
     figura = px.pie(
         df,
         names="indicador",

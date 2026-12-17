@@ -34,6 +34,8 @@ Projeto ABP da UC Introdução a Programação 1 - UnDF
 ### Política Fiscal
 
 - [x] Resultado Primário do Governo Central (STN e BCB)
+- [x] Resultado primário "acima da linha" por rubrica (STN/RTN)
+- [x] Transferências constitucionais a estados e municípios (STN/RTN)
 - [ ] Resultado Primário e Nominal por Esfera (BCB)
 - [x] Dívida Líquida do Setor Público / S. P. Consolidado (STN e BCB)
 - [ ] Composição da Dívida pública Mobiliária Federal (STN)
@@ -52,7 +54,7 @@ Projeto ABP da UC Introdução a Programação 1 - UnDF
 - [ ] Balanço de Pagamentos (BCB)
 - [ ] Transações Correntes por Componente (BCB)
 - [x] Balança Comercial (BCB)
-- [ ] Conta Cap. e Financeira por item (BCB) *
+- [x] Conta Cap. e Financeira por item (FMI/BOP, 5 países AL) *
 - [ ] Dívida Externa Bruta (BCB)
 - [x] Reservas internacionais (BCB)
 - [ ] Dívida Externa Líquida (BCB)
@@ -230,7 +232,8 @@ V. - def. fiscal principais economias
 ```
 conju/                     pacote Python (loaders e transformações)
   dados.py                 fetchers das fontes: SGS (BCB), SIDRA (IBGE),
-                           Ipeadata, Banco Mundial, BIS, DBnomics/OCDE
+                           Ipeadata, Banco Mundial, BIS, DBnomics/OCDE,
+                           STN/RTN (CKAN do Tesouro) e FMI (SDMX 3.0)
   transformacoes.py        TI1, TI2 e TABELA FINAL do fluxo deste README
                            (acumulado no ano / 12 meses por natureza:
                            estoque, fluxo, variacao)
@@ -277,13 +280,13 @@ na própria aba.
 |---|---|---|
 | 1 Atividade | PMC (8880), PIB tri/setores (1846), IBC-BR (SGS 24364) | IBGE/SIDRA, BCB/SGS |
 | 2 Trabalho | Desocupação (4093), informalidade (8529), CAGED | IBGE/SIDRA, Ipeadata |
-| 3 Fiscal | DLSP (4478/4468/4472/4473), resultado (4574/4640/4607) | BCB/SGS |
+| 3 Fiscal | DLSP (4478/4468/4472/4473), resultado (4574/4640/4607), acima da linha e transferências (RTN aba 1.1) | BCB/SGS, STN/CKAN |
 | 4 Monetária | Selic (432), meta (13521), IPCA (1737 e 7060), crédito (20539+) | BCB/SGS, IBGE/SIDRA |
 | 5 Externo | Câmbio (SGS 1), reservas (BM12_RES12), balança (BPAG12_*) | BCB/SGS, Ipeadata |
-| 6 América Latina | PIB tri (OCDE/DBnomics), PIB, trans. correntes, desemprego (BM), juros (BIS) | DBnomics, Banco Mundial, BIS |
-| 7 Geopolítica | PIB e inflação global, resultado fiscal, crédito privado | Banco Mundial |
+| 6 América Latina | PIB tri (OCDE/DBnomics), PIB, trans. correntes, desemprego (BM), juros (BIS), conta capital e financeira (FMI/BOP) | DBnomics, Banco Mundial, BIS, FMI |
+| 7 Geopolítica | PIB e inflação global, inflação AL, resultado fiscal, crédito privado | Banco Mundial |
 
-Lacunas documentadas (ver `grupos/g*/README.md`): resultado "acima da
-linha" e transferências constitucionais (fontes sem URL pública estável);
-derivativos OTC do BIS (tarefa N.); tabela 4094 por idade (mesma consulta
-da 4093 cobre o total e por sexo).
+Lacunas documentadas (ver `grupos/g*/README.md`): derivativos OTC do BIS
+(tarefa N.); tabela 4094 por idade (mesma consulta da 4093 cobre o total e
+por sexo). As antigas lacunas "acima da linha" e transferências
+constitucionais foram resolvidas com o RTN do Tesouro (aba mensal 1.1).
