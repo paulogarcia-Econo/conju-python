@@ -64,6 +64,7 @@ def baixar():
 def tabelas(data_ref: pd.Timestamp | None = None) -> list[Tabela]:
     dlsp = ler_cache(PASTA, "dlsp")
     resultado = ler_cache(PASTA, "resultado")
+    resultadoacima = ler_cache(PASTA,"resultadoacima")
     return [
         Tabela(
             titulo="Dívida líquida do setor público (% do PIB, mensal)",
@@ -82,9 +83,15 @@ def tabelas(data_ref: pd.Timestamp | None = None) -> list[Tabela]:
             natureza="fluxo", frequencia="M", grafico="linha",
             observacoes=[
                 "Convenção BCB: valor positivo = déficit; primário (4640) + "
-                "juros (4607) = nominal (4574).",
-                "Transferências constitucionais e resultado 'acima da linha' "
-                "permanecem como lacunas documentadas (ver cabeçalho do módulo).",
+                "juros (4607) = nominal (4574)."
             ],
         ),
+        Tabela(
+            titulo="Resultado fiscal acima da linha (R$ mi, fluxo mensal)",
+            df=finalizar(resultadoacima, "fluxo", "M", data_ref),
+            base=resultadoacima,
+            natureza="fluxo", frequencia="M", grafico="linha",
+            observacoes=[
+                "Convenção Acima da linha: valor positivo = superávit;  "
+            ],
     ]
